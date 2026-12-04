@@ -216,7 +216,6 @@ function grouped(col){
 // ---------- kalıcı kayıt (IndexedDB) ----------
 const EMPTY_I=new Int32Array(0), EMPTY_F=new Float32Array(0);
 let pendTrades=[];
-const RETAIN_MS = 2*3600*1000;     // en fazla 2 saat tutulur
 const dbP = new Promise((res,rej)=>{
   const r=indexedDB.open('btc-emir-defteri',1);
   r.onupgradeneeded=()=>{ const d=r.result;
@@ -246,8 +245,9 @@ async function dbSave(col, now){
     tx.objectStore('cols').put({ sym:SYM, iv:INTERVAL, t:col.t, B:BASE, mid:col.mid, bi:col.bi, bq:col.bq, ai:col.ai, aq:col.aq });
     if (pendTrades.length){ tx.objectStore('trades').put({ sym:SYM, t:now, list:pendTrades }); pendTrades=[]; }
     if (now-lastPrune > 60000){ lastPrune=now;
-      const old=IDBKeyRange.upperBound(now-RETAIN_MS);
-      for (const st of ['cols','trades']){ const idx=tx.objectStore(st).index('t'); idx.openCursor(old).onsuccess=e=>{ const c=e.target.result; if(c){ c.delete(); c.continue(); } }; }
+      // sadece ekrana yüklenebilecek kadarını tut (0.5 sn adımda ~20 dk ≈ 20 MB)
+      const lim={ cols:IDBKeyRange.upperBound(now-MAXCOLS*INTERVAL), trades:IDBKeyRange.upperBound(now-30*60e3) };
+      for (const st of ['cols','trades']){ const idx=tx.objectStore(st).index('t'); idx.openCursor(lim[st]).onsuccess=e=>{ const c=e.target.result; if(c){ c.delete(); c.continue(); } }; }
     }
   }catch(e){ /* kayıt başarısız olursa canlı görünüm etkilenmez */ }
 }
