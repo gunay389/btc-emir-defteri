@@ -384,11 +384,8 @@ function draw(){
       if (sv[i]>=vmax*0.45){ ctx.fillStyle='#ffc2c9'; ctx.textBaseline='top'; ctx.fillText(fmtUsd(sv[i]).replace(' ',''), x+bw/2, Math.min(py1-10,pmid+h+2)); } }
   }
   ctx.textBaseline='middle'; ctx.textAlign='left'; ctx.font='11px system-ui';
-  ctx.fillStyle='#7d879c'; ctx.fillText(`Büyük işlemler ≥ ${fmtUsd(BIG)}`, heatW+8, py0+10);
-  ctx.fillStyle='#1fc77e'; ctx.fillText(`▲ Alış  ${fmtUsd(sumB)} (${cntB})`, heatW+8, pmid-14);
-  ctx.fillStyle='#f0465a'; ctx.fillText(`▼ Satış ${fmtUsd(sumS)} (${cntS})`, heatW+8, pmid+14);
   const net=sumB-sumS; ctx.fillStyle=net>=0?'#1fc77e':'#f0465a';
-  ctx.fillText(`Net ${net>=0?'+':'−'}${fmtUsd(Math.abs(net))}`, heatW+8, py1-8);
+  ctx.fillText(`Net ${net>=0?'+':'−'}${fmtUsd(Math.abs(net))}`, heatW+8, pmid);
 
   // zaman ekseni
   ctx.fillStyle='#7d879c'; ctx.font='10px system-ui'; ctx.textAlign='center';
