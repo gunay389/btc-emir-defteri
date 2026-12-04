@@ -490,6 +490,18 @@ $('lfs').onchange=e=>{ LFS=+e.target.value; };
 $('pfs').onchange=e=>{ PFS=+e.target.value; };
 $('sym').onchange=e=>{ SYM=e.target.value.trim().toUpperCase(); resetHistory(); trades=[]; bigList=[]; renderBig(); connect(); };
 
+// ---------- ayarlar kalıcı (localStorage) ----------
+const SET_IDS=['sym','grp','rowh','spd','big','lvl','lw','lop','lfs','pfs','lcol'], SET_KEY='btc-emir-defteri-ayarlar';
+try{
+  const sv=JSON.parse(localStorage.getItem(SET_KEY)||'{}');
+  for (const id of SET_IDS) if (sv[id]!=null){ const el=$(id); el.value=sv[id]; if (el.value!==String(sv[id])) el.value=el.defaultValue; }
+}catch(e){}
+SYM=$('sym').value.trim().toUpperCase()||'BTCUSDT'; GROUP=+$('grp').value; ROWH=+$('rowh').value; INTERVAL=+$('spd').value;
+BIG=+$('big').value; LVL=+$('lvl').value; LW=+$('lw').value; LOP=+$('lop').value; LFS=+$('lfs').value; PFS=+$('pfs').value; LCOL=$('lcol').value;
+const saveSettings=()=>{ const o={}; for (const id of SET_IDS) o[id]=$(id).value; try{ localStorage.setItem(SET_KEY, JSON.stringify(o)); }catch(e){} };
+document.querySelector('header').addEventListener('change', saveSettings);
+document.querySelector('header').addEventListener('input', saveSettings);
+
 resize(); renderBig(); connect(); startCapture(); requestAnimationFrame(draw);
 try{ indexedDB.deleteDatabase('btc-emir-defteri'); }catch(e){} // eski sürümün kayıtlı geçmişini temizle
 </script>
