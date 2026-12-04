@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>BTC Emir Defteri — Binance Futures</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root{--bg:#0b0e14;--panel:#121722;--line:#222a3a;--txt:#d6dbe6;--mut:#7d879c;--bid:#1fc77e;--ask:#f0465a;--acc:#f0b90b}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:13px/1.35 system-ui,Segoe UI,Roboto,sans-serif}
+  header{display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--panel)}
+  header .price{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;min-width:120px}
+  .kv{display:flex;flex-direction:column}
+  .kv b{font-weight:600;font-variant-numeric:tabular-nums}
+  .kv span{color:var(--mut);font-size:11px}
+  select,input{background:#0d121b;color:var(--txt);border:1px solid var(--line);border-radius:4px;padding:3px 6px;font:inherit}
+  input{width:95px;text-transform:uppercase}
+  label{color:var(--mut);font-size:11px;display:flex;flex-direction:column;gap:2px}
+  #status{margin-left:auto;font-size:12px;color:var(--mut)}
+  #status i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#555;margin-right:5px}
+  #status.ok i{background:var(--bid)} #status.err i{background:var(--ask)}
+  main{display:flex;height:calc(100% - 56px)}
+  #wrap{flex:1;position:relative;min-width:0}
+  #hm{width:100%;height:100%;display:block;cursor:crosshair}
+  #tip{position:absolute;pointer-events:none;background:#000d;border:1px solid var(--line);padding:4px 7px;border-radius:4px;font-size:12px;display:none;white-space:nowrap;font-variant-numeric:tabular-nums}
+  aside{width:330px;border-left:1px solid var(--line);background:var(--panel);overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:12px}
+  h3{margin:0 0 6px;font-size:12px;letter-spacing:.04em;color:var(--mut);text-transform:uppercase;font-weight:600}
+  .gauge{height:14px;border-radius:7px;overflow:hidden;display:flex;background:#222}
+  .gauge div{height:100%}
+  .row{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums}
+  table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:12px}
+  td{padding:2px 3px} td:not(:first-child){text-align:right}
+  .b{color:var(--bid)} .a{color:var(--ask)} .m{color:var(--mut)}
+  td.bar{position:relative;width:42%} td.bar i{position:absolute;left:3px;top:2px;bottom:2px;opacity:.4;border-radius:2px} td.bar span{position:relative}
+  #depth{width:100%;height:170px;display:block}
+  .hint{color:var(--mut);font-size:11px}
+</style>
+</head>
+<body>
+<header>
+  <div class="price" id="px">—</div>
+  <div class="kv"><b id="spread">—</b><span>Spread</span></div>
+  <div class="kv"><b id="mark">—</b><span>Mark</span></div>
+  <div class="kv"><b id="fund">—</b><span>Funding / kalan</span></div>
+  <div class="kv"><b id="cvd">—</b><span>Net alım (5 dk, BTC)</span></div>
+  <label>Sembol<input id="sym" value="BTCUSDT"></label>
+  <label>Gruplama ($)<select id="grp"><option>1</option><option>5</option><option selected>10</option><option>25</option><option>50</option><option>100</option></select></label>
+  <label>Satır yüksekliği<select id="rowh"><option>4</option><option>6</option><option selected>8</option><option>12</option><option>16</option></select></label>
+  <label>Zaman adımı<select id="spd"><option value="250">0.25 sn</option><option value="500" selected>0.5 sn</option><option value="1000">1 sn</option><option value="3000">3 sn</option></select></label>
+  <label>Büyük işlem ($)<select id="big"><option>50000</option><option selected>100000</option><option>250000</option><option>1000000</option></select></label>
+  <label>Yatay çizgiler ($)<select id="lvl"><option value="0">Kapalı</option><option>100</option><option>250</option><option selected>500</option><option>1000</option></select></label>
+  <label>Çizgi kalınlığı<select id="lw"><option value="1">1 px</option><option value="2" selected>2 px</option><option value="3">3 px</option><option value="4">4 px</option></select></label>
+  <label>Görünürlük<select id="lop"><option value="0.25">%25</option><option value="0.5">%50</option><option value="0.75" selected>%75</option><option value="1">%100</option></select></label>
+  <button id="clr" title="Kayıtlı geçmişi sil" style="background:#0d121b;color:var(--mut);border:1px solid var(--line);border-radius:4px;padding:4px 8px;cursor:pointer">Geçmişi sil</button>
+  <div id="status"><i></i><span>bağlanıyor…</span></div>
+</header>
+<main>
+  <div id="wrap"><canvas id="hm"></canvas><div id="tip"></div></div>
+  <aside>
+    <div>
+      <h3>Alış / Satış dengesi (±0.5%)</h3>
+      <div class="gauge"><div id="gb" style="background:var(--bid);width:50%"></div><div id="ga" style="background:var(--ask);width:50%"></div></div>
+      <div class="row" style="margin-top:4px"><span class="b" id="gbt">—</span><span class="a" id="gat">—</span></div>
+    </div>
+    <div>
+      <h3>Derinlik (±1%)</h3>
+      <canvas id="depth"></canvas>
+    </div>
+    <div>
+      <h3>En büyük duvarlar (görünen aralık)</h3>
+      <table id="walls"></table>
+    </div>
+    <div>
+      <h3>Büyük işlemler</h3>
+      <table id="bigt"></table>
+    </div>
+    <div class="hint">Isı haritası: parlak = o fiyatta bekleyen çok emir (likidite duvarı). Kaybolan parlak bant = emir iptal edildi ya da yendi. Yeşil/kırmızı daireler = gerçekleşen alış/satış (boyut ∝ miktar). Sağdaki çubuklar anlık defter. Haritanın üzerine gelince fiyat ve miktar görünür.</div>
+  </aside>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const fmt = (n, d=1) => n.toLocaleString('tr-TR', {minimumFractionDigits:d, maximumFractionDigits:d});
+const fmtQ = q => q >= 100 ? fmt(q,0) : q >= 10 ? fmt(q,1) : fmt(q,2);
+const fmtUsd = v => v >= 1e6 ? fmt(v/1e6,2)+' M$' : fmt(v/1e3,0)+' K$';
+
+let SYM = 'BTCUSDT', GROUP = 10, ROWH = 8, INTERVAL = 500, BIG = 100000, LVL = 500, LW = 2, LOP = 0.75;
+const VOL_H = 120; // alttaki büyük işlem çubukları paneli
+const COLW = 2, HALF = 500, MAXCOLS = 2400, LADDER_W = 230;
+
+let bids = new Map(), asks = new Map();
+let synced = false, buf = [], prevU = 0, ws = null, gen = 0, reconnectT = null;
+let cols = [];          // {t, base, arr:Float32Array(2*HALF+1), mid}
+let trades = [];        // {t, p, q, buy}
+let bigList = [];
+let cur = null;         // current aggregate {base, bid, ask, mid, bb, ba}
+let viewCenter = null, ref = 0, lastColT = 0;
+let mark = null, fundRate = null, fundT = 0;
+let hover = null;
+
+// ---------- palette (koyu → mavi → camgöbeği → sarı → beyaz) ----------
+const LUT = (() => {
+  const stops = [[0,[11,14,20]],[.15,[20,40,110]],[.35,[20,120,200]],[.55,[40,210,210]],[.75,[240,220,60]],[.9,[255,140,40]],[1,[255,255,255]]];
+  const out = new Uint8Array(256*3);
+  for (let i=0;i<256;i++){
+    const x=i/255; let j=0; while (j<stops.length-2 && x>stops[j+1][0]) j++;
+    const [x0,c0]=stops[j],[x1,c1]=stops[j+1], f=(x-x0)/(x1-x0);
+    for (let k=0;k<3;k++) out[i*3+k]=Math.round(c0[k]+(c1[k]-c0[k])*f);
+  }
+  return out;
+})();
+
+// ---------- bağlantı ----------
+function setStatus(cls, txt){ const s=$('status'); s.className=cls; s.querySelector('span').textContent=txt; }
+
+function connect(){
+  const g = ++gen;
+  clearTimeout(reconnectT);
+  for (const w of [ws, ws2]) if (w) { w.onclose = null; w.close(); }
+  bids = new Map(); asks = new Map(); synced = false; buf = []; prevU = 0;
+  const s = SYM.toLowerCase();
+  // Binance futures: emir defteri /public, işlemler + mark price /market uç noktasında
+  ws  = new WebSocket(`wss://fstream.binance.com/public/stream?streams=${s}@depth@100ms`);
+  ws2 = new WebSocket(`wss://fstream.binance.com/market/stream?streams=${s}@aggTrade/${s}@markPrice@1s`);
+  setStatus('', 'bağlanıyor…');
+  ws.onopen = () => { if (g===gen) loadSnapshot(g); };
+  const onMsg = ev => {
+    if (g!==gen) return;
+    const m = JSON.parse(ev.data), d = m.data, st = m.stream;
+    if (st.endsWith('@depth@100ms')) { if (!synced) buf.push(d); else applyDiff(d); }
+    else if (st.endsWith('@aggTrade')) onTrade(d);
+    else if (st.endsWith('@markPrice@1s')) { mark=+d.p; fundRate=+d.r; fundT=d.T; }
+  };
+  ws.onmessage = ws2.onmessage = onMsg;
+  ws.onerror = ws2.onerror = () => setStatus('err','bağlantı hatası');
+  ws.onclose = ws2.onclose = () => { if (g!==gen) return; setStatus('err','koptu, yeniden bağlanıyor…'); reconnectT = setTimeout(connect, 2000); };
+}
+let ws2 = null;
+
+async function loadSnapshot(g){
+  try{
+    const r = await fetch(`https://fapi.binance.com/fapi/v1/depth?symbol=${SYM}&limit=1000`);
+    if (!r.ok) throw new Error('HTTP '+r.status);
+    const snap = await r.json();
+    if (g!==gen) return;
+    bids = new Map(); asks = new Map();
+    for (const [p,q] of snap.bids) bids.set(+p, +q);
+    for (const [p,q] of snap.asks) asks.set(+p, +q);
+    const L = snap.lastUpdateId;
+    let first = true;
+    for (const e of buf){
+      if (e.u < L) continue;
+      if (first){ if (e.U > L) { return resync('boşluk'); } first=false; }
+      else if (e.pu !== prevU) return resync('sıra');
+      setLevels(e); prevU = e.u;
+    }
+    if (first) prevU = L; // buffer boştu; ilk olay pu===L ya da U<=L<=u olmalı
+    buf = []; synced = true; firstLive = first;
+    setStatus('ok', 'canlı · '+SYM+restoredInfo);
+  }catch(err){
+    setStatus('err','snapshot alınamadı: '+err.message);
+    setTimeout(()=>{ if (g===gen) loadSnapshot(g); }, 3000);
+  }
+}
+let firstLive = false;
+function resync(why){ console.warn('resync', why); synced=false; buf=[]; loadSnapshot(gen); }
+
+function setLevels(e){
+  for (const [p,q] of e.b){ const pp=+p, qq=+q; qq===0 ? bids.delete(pp) : bids.set(pp,qq); }
+  for (const [p,q] of e.a){ const pp=+p, qq=+q; qq===0 ? asks.delete(pp) : asks.set(pp,qq); }
+}
+function applyDiff(e){
+  if (firstLive){
+    firstLive = false;
+    if (!(e.pu===prevU || (e.U<=prevU && e.u>=prevU))) { if (e.u < prevU) { firstLive=true; return; } return resync('ilk'); }
+  } else if (e.pu !== prevU) return resync('sıra');
+  setLevels(e); prevU = e.u;
+}
+
+function onTrade(d){
+  const t = { t:d.T, p:+d.p, q:+d.q, buy:!d.m };
+  trades.push(t);
+  if (t.p*t.q >= 5000) pendTrades.push(t);
+  if (t.p*t.q >= BIG){ bigList.unshift(t); if (bigList.length>14) bigList.pop(); renderBig(); }
+}
+
+// ---------- toplama ----------
+function aggregate(){
+  if (!synced || !bids.size || !asks.size) return null;
+  let bb=-Infinity, ba=Infinity;
+  for (const p of bids.keys()) if (p>bb) bb=p;
+  for (const p of asks.keys()) if (p<ba) ba=p;
+  if (bb>=ba) return null;
+  const mid=(bb+ba)/2, midK=Math.round(mid/GROUP), base=midK-HALF, N=2*HALF+1;
+  const bid=new Float32Array(N), ask=new Float32Array(N);
+  for (const [p,q] of bids){ const i=Math.floor(p/GROUP)-base; if (i>=0&&i<N) bid[i]+=q; }
+  for (const [p,q] of asks){ const i=Math.ceil(p/GROUP)-base; if (i>=0&&i<N) ask[i]+=q; }
+  return { base, bid, ask, mid, bb, ba };
+}
+
+let BASE = 0;
+// sütunu seçili gruplamaya göre yoğun diziye çevir (önbellekli)
+function grouped(col){
+  if (col.cache && col.cache.g===GROUP) return col.cache;
+  const g=Math.max(1, Math.round(GROUP/BASE));
+  let mn=Infinity, mx=-Infinity;
+  for (const k of col.bi){ const b=Math.floor(k/g); if(b<mn)mn=b; if(b>mx)mx=b; }
+  for (const k of col.ai){ const b=Math.ceil(k/g);  if(b<mn)mn=b; if(b>mx)mx=b; }
+  if (mn>mx){ mn=0; mx=0; }
+  const arr=new Float32Array(mx-mn+1);
+  for (let j=0;j<col.bi.length;j++) arr[Math.floor(col.bi[j]/g)-mn]+=col.bq[j];
+  for (let j=0;j<col.ai.length;j++) arr[Math.ceil(col.ai[j]/g)-mn]+=col.aq[j];
+  return col.cache={ g:GROUP, base:mn, arr };
+}
+
+// ---------- kalıcı kayıt (IndexedDB) ----------
+const EMPTY_I=new Int32Array(0), EMPTY_F=new Float32Array(0);
+let pendTrades=[];
+const RETAIN_MS = 2*3600*1000;     // en fazla 2 saat tutulur
+const dbP = new Promise((res,rej)=>{
+  const r=indexedDB.open('btc-emir-defteri',1);
+  r.onupgradeneeded=()=>{ const d=r.result;
+    d.createObjectStore('cols',{keyPath:['sym','iv','t']}).createIndex('t','t');
+    d.createObjectStore('trades',{keyPath:['sym','t']}).createIndex('t','t'); };
+  r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error);
+});
+dbP.catch(e=>console.warn('IndexedDB yok, kayıt kapalı', e));
+const reqP = r => new Promise((res,rej)=>{ r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); });
+
+// boşlukları (sayfa kapalıyken geçen süre) boş sütunla doldurarak ekle
+function pushCol(list, col){
+  const last=list[list.length-1];
+  if (last && col.t-last.t > INTERVAL*1.5){
+    const n=Math.min(Math.round((col.t-last.t)/INTERVAL)-1, MAXCOLS);
+    const t0=col.t-n*INTERVAL;
+    for (let i=0;i<n;i++) list.push({ t:t0+i*INTERVAL, mid:null, bi:EMPTY_I, bq:EMPTY_F, ai:EMPTY_I, aq:EMPTY_F, cache:null });
+  }
+  list.push(col);
+  if (list.length>MAXCOLS) list.splice(0, list.length-MAXCOLS);
+}
+
+let lastPrune=0;
+async function dbSave(col, now){
+  try{
+    const d=await dbP, tx=d.transaction(['cols','trades'],'readwrite');
+    tx.objectStore('cols').put({ sym:SYM, iv:INTERVAL, t:col.t, B:BASE, mid:col.mid, bi:col.bi, bq:col.bq, ai:col.ai, aq:col.aq });
+    if (pendTrades.length){ tx.objectStore('trades').put({ sym:SYM, t:now, list:pendTrades }); pendTrades=[]; }
+    if (now-lastPrune > 60000){ lastPrune=now;
+      const old=IDBKeyRange.upperBound(now-RETAIN_MS);
+      for (const st of ['cols','trades']){ const idx=tx.objectStore(st).index('t'); idx.openCursor(old).onsuccess=e=>{ const c=e.target.result; if(c){ c.delete(); c.continue(); } }; }
+    }
+  }catch(e){ /* kayıt başarısız olursa canlı görünüm etkilenmez */ }
+}
+
+async function restoreHistory(){
+  const sym=SYM, iv=INTERVAL, g=gen, now=Date.now();
+  try{
+    const d=await dbP;
+    const from=now-MAXCOLS*iv;
+    const recs=await reqP(d.transaction('cols').objectStore('cols').getAll(IDBKeyRange.bound([sym,iv,from],[sym,iv,Infinity])));
+    const trs =await reqP(d.transaction('trades').objectStore('trades').getAll(IDBKeyRange.bound([sym,now-30*60e3],[sym,Infinity])));
+    if (sym!==SYM || iv!==INTERVAL) return;
+    if (recs.length){
+      const B=recs[recs.length-1].B;
+      if (!BASE || BASE===B){
+        BASE=B;
+        const merged=[];
+        for (const r of recs) if (r.B===B) pushCol(merged, { t:r.t, mid:r.mid, bi:r.bi, bq:r.bq, ai:r.ai, aq:r.aq, cache:null });
+        const live=cols.filter(c=>c.t>(merged.length?merged[merged.length-1].t:0));
+        for (const c of live) pushCol(merged, c);
+        cols=merged; if (cols.length) lastColT=cols[cols.length-1].t;
+      }
+    }
+    if (trs.length){
+      const firstLive = trades.length ? trades[0].t : Infinity;
+      const old=[]; for (const r of trs) for (const t of r.list) if (t.t<firstLive) old.push(t);
+      old.sort((a,b)=>a.t-b.t); trades=old.concat(trades);
+      bigList=trades.filter(t=>t.p*t.q>=BIG).slice(-14).reverse(); renderBig();
+    }
+    const mins=recs.length? ((now-recs[0].t)/60000).toFixed(0):0;
+    if (recs.length) console.log(`kayıtlı geçmiş yüklendi: ${recs.length} sütun, ~${mins} dk`);
+    restoredInfo = recs.length ? ` · ${mins} dk geçmiş yüklendi` : '';
+    if (synced) setStatus('ok','canlı · '+SYM+restoredInfo);
+  }catch(e){ console.warn('geçmiş yüklenemedi', e); }
+}
+let restoredInfo='';
+
+function capture(){
+  const a = aggregate(); if (!a) return;
+  cur = a;
+  // geçmiş en ince çözünürlükte (BTC için 1 $) saklanır; gruplama değişince yeniden toplanır
+  if (!BASE) BASE = Math.pow(10, Math.floor(Math.log10(a.mid)) - 4);
+  const lo=a.mid*0.95, hi=a.mid*1.05, bm=new Map(), am=new Map();
+  for (const [p,q] of bids) if (p>=lo){ const k=Math.floor(p/BASE+1e-9); bm.set(k,(bm.get(k)||0)+q); }
+  for (const [p,q] of asks) if (p<=hi){ const k=Math.ceil(p/BASE-1e-9);  am.set(k,(am.get(k)||0)+q); }
+  const now=Date.now();
+  const col={ t:now, mid:a.mid, bi:Int32Array.from(bm.keys()), bq:Float32Array.from(bm.values()),
+              ai:Int32Array.from(am.keys()), aq:Float32Array.from(am.values()), cache:null };
+  pushCol(cols, col);
+  dbSave(col, now);
+  lastColT = now;
+  const cut = now - 30*60*1000;
+  while (trades.length && trades[0].t < cut) trades.shift();
+  updateSide();
+}
+
+// ---------- çizim ----------
+const cv=$('hm'), ctx=cv.getContext('2d'), off=document.createElement('canvas'), octx=off.getContext('2d');
+let W=0,H=0,DPR=1;
+function resize(){
+  DPR=window.devicePixelRatio||1;
+  const r=cv.getBoundingClientRect(); W=r.width; H=r.height;
+  cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR);
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  const d=$('depth'), dr=d.getBoundingClientRect();
+  d.width=Math.round(dr.width*DPR); d.height=Math.round(dr.height*DPR);
+}
+window.addEventListener('resize', resize);
+
+function draw(){
+  requestAnimationFrame(draw);
+  ctx.fillStyle='#0b0e14'; ctx.fillRect(0,0,W,H);
+  if (!cur || !cols.length) return;
+  const heatW = W - LADDER_W, nRows = Math.floor((H-VOL_H-18)/ROWH), nCols = Math.max(1, Math.floor(heatW/COLW));
+  const midK = cur.mid/GROUP;
+  if (viewCenter===null || Math.abs(midK-viewCenter) > nRows*0.3) viewCenter = Math.round(midK);
+  const topK = viewCenter + Math.floor(nRows/2);
+  const kToY = k => (topK - k)*ROWH;            // bucket üst kenarı
+  const pToY = p => (topK - p/GROUP)*ROWH + ROWH/2;
+
+  // referans yoğunluk (görünen aralıkta %97'lik dilim, yumuşatılmış)
+  const vis=[];
+  for (let r=0;r<nRows;r++){ const i=topK-r-cur.base; if (i>=0&&i<cur.bid.length){ const q=cur.bid[i]+cur.ask[i]; if(q>0) vis.push(q);} }
+  vis.sort((a,b)=>a-b);
+  const p97 = vis.length ? vis[Math.floor(vis.length*0.97)] : 1;
+  ref = ref ? ref*0.97 + p97*0.03 : p97;
+
+  // ısı haritası -> ImageData
+  if (off.width!==nCols || off.height!==nRows){ off.width=nCols; off.height=nRows; }
+  const img = octx.createImageData(nCols, nRows), px=img.data;
+  const start = Math.max(0, cols.length-nCols), shift = nCols-(cols.length-start);
+  for (let c=start-1;c>=0 && cols[c].cache;c--) cols[c].cache=null; // ekrandan çıkanların önbelleğini bırak
+  for (let c=start;c<cols.length;c++){
+    const col=grouped(cols[c]), x=c-start+shift;
+    for (let r=0;r<nRows;r++){
+      const i=topK-r-col.base; let q=0;
+      if (i>=0 && i<col.arr.length) q=col.arr[i];
+      let v = Math.min(1, Math.sqrt(q/ref)*0.85); const li=Math.round(v*255)*3, o=(r*nCols+x)*4;
+      px[o]=LUT[li]; px[o+1]=LUT[li+1]; px[o+2]=LUT[li+2]; px[o+3]=255;
+    }
+  }
+  octx.putImageData(img,0,0);
+  ctx.imageSmoothingEnabled=false;
+  ctx.drawImage(off, 0,0,nCols,nRows, 0,0,nCols*COLW,nRows*ROWH);
+
+  const wallMin = vis.length ? vis[Math.floor(vis.length*0.9)]*1.5 : Infinity;
+
+  // yuvarlak fiyat seviyeleri (seçilebilir yatay çizgiler)
+  if (LVL>0){
+    const pTop=topK*GROUP, pBot=(topK-nRows)*GROUP;
+    ctx.font='bold 10px ui-monospace,Consolas,monospace'; ctx.textBaseline='middle'; ctx.textAlign='left';
+    for (let m=Math.ceil(pBot/LVL)*LVL; m<=pTop; m+=LVL){
+      const y=Math.round(pToY(m))+(LW%2?.5:0);
+      ctx.globalAlpha=LOP; ctx.strokeStyle='#ffffff'; ctx.lineWidth=LW;
+      ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(heatW,y); ctx.stroke();
+      ctx.globalAlpha=1;
+      const t=fmt(m,0), tw=ctx.measureText(t).width+8;
+      ctx.fillStyle='#000c'; ctx.fillRect(2,y-7,tw,14); ctx.fillStyle='#fff'; ctx.fillText(t,6,y);
+    }
+  }
+
+  // fiyat çizgisi
+  ctx.beginPath(); ctx.strokeStyle='#ffffffcc'; ctx.lineWidth=1.3;
+  let pen=false;
+  for (let c=start;c<cols.length;c++){ const m=cols[c].mid; if (m==null){ pen=false; continue; } const x=(c-start+shift)*COLW+1, y=pToY(m); pen?ctx.lineTo(x,y):ctx.moveTo(x,y); pen=true; }
+  ctx.stroke();
+
+  // işlemler
+  const tToX = t => nCols*COLW - ((lastColT - t)/INTERVAL + 0.5)*COLW;
+  const minT = lastColT - nCols*INTERVAL;
+  for (let j=trades.length-1;j>=0;j--){
+    const t=trades[j]; if (t.t<minT) break;
+    const usd=t.p*t.q; if (usd<5000) continue;
+    const rad=Math.min(22, Math.max(1.5, Math.sqrt(usd/BIG)*7));
+    ctx.beginPath(); ctx.arc(tToX(t.t), pToY(t.p), rad, 0, 7);
+    ctx.fillStyle = t.buy ? '#1fc77e88' : '#f0465a88'; ctx.fill();
+    if (usd>=BIG){ ctx.lineWidth=1; ctx.strokeStyle=t.buy?'#7dffc0':'#ff9aa6'; ctx.stroke(); }
+  }
+
+  // merdiven (anlık defter)
+  ctx.fillStyle='#0f131c'; ctx.fillRect(heatW,0,LADDER_W,H);
+  let maxQ=0;
+  for (let r=0;r<nRows;r++){ const i=topK-r-cur.base; if(i>=0&&i<cur.bid.length) maxQ=Math.max(maxQ,cur.bid[i],cur.ask[i]); }
+  const barX=heatW+70, barW=LADDER_W-76;
+  ctx.font='10px ui-monospace,Consolas,monospace'; ctx.textBaseline='middle';
+  const labelStep=Math.max(1,Math.ceil(13/ROWH));
+  ctx.font='10px ui-monospace,Consolas,monospace';
+  for (let r=0;r<nRows;r++){
+    const k=topK-r, i=k-cur.base, y=r*ROWH;
+    if (i<0||i>=cur.bid.length) continue;
+    const qb=cur.bid[i], qa=cur.ask[i];
+    if (qb>0){ ctx.fillStyle='#1fc77e'; ctx.fillRect(barX, y+0.5, Math.max(1,qb/maxQ*barW), Math.max(1,ROWH-1)); }
+    if (qa>0){ ctx.fillStyle='#f0465a'; ctx.fillRect(barX, y+0.5, Math.max(1,qa/maxQ*barW), Math.max(1,ROWH-1)); }
+    const q=qb+qa;
+    if (q>=wallMin && ROWH>=6){
+      ctx.fillStyle='#fff'; ctx.textAlign='right'; ctx.fillText(fmtQ(q), heatW+LADDER_W-4, y+ROWH/2);
+    }
+    if (r%labelStep===0){ ctx.fillStyle='#7d879c'; ctx.textAlign='left'; ctx.fillText(fmt(k*GROUP, GROUP<1?1:0), heatW+4, y+ROWH/2); }
+  }
+  // güncel fiyat etiketi
+  const yMid=pToY(cur.mid);
+  ctx.fillStyle='#f0b90b'; ctx.fillRect(heatW, yMid-8, 66, 16);
+  ctx.fillStyle='#000'; ctx.textAlign='left'; ctx.font='bold 11px ui-monospace,Consolas,monospace';
+  ctx.fillText(fmt(cur.mid,1), heatW+3, yMid);
+  ctx.strokeStyle='#f0b90b88'; ctx.setLineDash([3,3]); ctx.beginPath(); ctx.moveTo(0,yMid); ctx.lineTo(heatW,yMid); ctx.stroke(); ctx.setLineDash([]);
+
+  // büyük işlemler -> dikey çubuklar (yukarı alış, aşağı satış)
+  const py0=nRows*ROWH+4, py1=H-18, pmid=(py0+py1)/2, ph=(py1-py0)/2-2;
+  ctx.fillStyle='#0d1119'; ctx.fillRect(0,py0-2,W,py1-py0+4);
+  ctx.strokeStyle='#2a3346'; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(0,pmid+.5); ctx.lineTo(heatW,pmid+.5); ctx.stroke();
+  const BIN=4, nBins=Math.ceil(nCols/BIN), bv=new Float64Array(nBins), sv=new Float64Array(nBins);
+  let sumB=0, sumS=0, cntB=0, cntS=0;
+  for (let j=trades.length-1;j>=0;j--){
+    const t=trades[j]; if (t.t<minT) break;
+    const usd=t.p*t.q; if (usd<BIG) continue;
+    const bin=Math.floor(Math.max(0,(lastColT-t.t)/INTERVAL)/BIN); if (bin>=nBins) continue;
+    if (t.buy){ bv[bin]+=usd; sumB+=usd; cntB++; } else { sv[bin]+=usd; sumS+=usd; cntS++; }
+  }
+  let vmax=BIG; for (let i=0;i<nBins;i++) vmax=Math.max(vmax,bv[i],sv[i]);
+  ctx.font='9px ui-monospace,Consolas,monospace'; ctx.textAlign='center';
+  for (let i=0;i<nBins;i++){
+    const xr=nCols*COLW - i*BIN*COLW, bw=BIN*COLW-2, x=xr-bw-1;
+    if (bv[i]>0){ const h=Math.max(2,bv[i]/vmax*ph); ctx.fillStyle='#1fc77e'; ctx.fillRect(x,pmid-h,bw,h);
+      if (bv[i]>=vmax*0.45){ ctx.fillStyle='#b5ffd9'; ctx.textBaseline='bottom'; ctx.fillText(fmtUsd(bv[i]).replace(' ',''), x+bw/2, Math.max(py0+10,pmid-h-1)); } }
+    if (sv[i]>0){ const h=Math.max(2,sv[i]/vmax*ph); ctx.fillStyle='#f0465a'; ctx.fillRect(x,pmid+1,bw,h);
+      if (sv[i]>=vmax*0.45){ ctx.fillStyle='#ffc2c9'; ctx.textBaseline='top'; ctx.fillText(fmtUsd(sv[i]).replace(' ',''), x+bw/2, Math.min(py1-10,pmid+h+2)); } }
+  }
+  ctx.textBaseline='middle'; ctx.textAlign='left'; ctx.font='11px system-ui';
+  ctx.fillStyle='#7d879c'; ctx.fillText(`Büyük işlemler ≥ ${fmtUsd(BIG)}`, heatW+8, py0+10);
+  ctx.fillStyle='#1fc77e'; ctx.fillText(`▲ Alış  ${fmtUsd(sumB)} (${cntB})`, heatW+8, pmid-14);
+  ctx.fillStyle='#f0465a'; ctx.fillText(`▼ Satış ${fmtUsd(sumS)} (${cntS})`, heatW+8, pmid+14);
+  const net=sumB-sumS; ctx.fillStyle=net>=0?'#1fc77e':'#f0465a';
+  ctx.fillText(`Net ${net>=0?'+':'−'}${fmtUsd(Math.abs(net))}`, heatW+8, py1-8);
+
+  // zaman ekseni
+  ctx.fillStyle='#7d879c'; ctx.font='10px system-ui'; ctx.textAlign='center';
+  const stepMs = INTERVAL*Math.ceil(120/COLW);
+  for (let x=nCols*COLW, t=lastColT; x>40; x-=stepMs/INTERVAL*COLW, t-=stepMs){
+    ctx.fillText(new Date(t).toLocaleTimeString('tr-TR'), x-COLW, H-6);
+  }
+
+  // hover
+  const tip=$('tip');
+  if (hover && hover.x<W && hover.y<nRows*ROWH){
+    const k=Math.floor(topK - hover.y/ROWH + 1e-9);
+    ctx.strokeStyle='#ffffff55'; ctx.beginPath(); ctx.moveTo(0,kToY(k)+ROWH/2); ctx.lineTo(W,kToY(k)+ROWH/2); ctx.stroke();
+    let txt=`${fmt(k*GROUP,0)} $`;
+    if (hover.x<heatW){
+      const ci=start + Math.floor(hover.x/COLW) - shift;
+      if (ci>=0 && ci<cols.length){ const col=grouped(cols[ci]), i=k-col.base; const q=(i>=0&&i<col.arr.length)?col.arr[i]:0;
+        txt+=` · ${fmtQ(q)} BTC · ${new Date(cols[ci].t).toLocaleTimeString('tr-TR')}`; }
+    } else { const i=k-cur.base; if (i>=0&&i<cur.bid.length){ const qb=cur.bid[i],qa=cur.ask[i];
+        txt+= qb>0?` · alış ${fmtQ(qb)} BTC`:''; txt+= qa>0?` · satış ${fmtQ(qa)} BTC`:''; } }
+    tip.textContent=txt; tip.style.display='block';
+    tip.style.left=Math.min(hover.x+14, W-tip.offsetWidth-4)+'px'; tip.style.top=(hover.y+14)+'px';
+  } else tip.style.display='none';
+}
+
+cv.addEventListener('mousemove', e=>{ const r=cv.getBoundingClientRect(); hover={x:e.clientX-r.left,y:e.clientY-r.top}; });
+cv.addEventListener('mouseleave', ()=>hover=null);
+cv.addEventListener('wheel', e=>{ e.preventDefault(); if (viewCenter!==null) viewCenter += Math.sign(e.deltaY)*Math.max(1,Math.round(5*8/ROWH)); }, {passive:false});
+cv.addEventListener('dblclick', ()=>{ viewCenter=null; });
+
+// ---------- yan panel ----------
+function updateSide(){
+  const a=cur, now=Date.now();
+  $('px').textContent=fmt(a.mid,1);
+  $('spread').textContent=fmt(a.ba-a.bb,1);
+  if (mark!==null){
+    $('mark').textContent=fmt(mark,1);
+    const ms=Math.max(0,fundT-now), h=Math.floor(ms/3.6e6), m=Math.floor(ms%3.6e6/6e4);
+    $('fund').innerHTML=`<span class="${fundRate>=0?'b':'a'}">${(fundRate*100).toFixed(4)}%</span> · ${h}s ${m}dk`;
+  }
+  let buy=0, sell=0; const cut=now-5*60e3;
+  for (let j=trades.length-1;j>=0&&trades[j].t>=cut;j--) trades[j].buy?buy+=trades[j].q:sell+=trades[j].q;
+  const net=buy-sell; $('cvd').innerHTML=`<span class="${net>=0?'b':'a'}">${net>=0?'+':''}${fmt(net,1)}</span>`;
+
+  // denge ±0.5%
+  let sb=0, sa=0; const lo=a.mid*0.995, hi=a.mid*1.005;
+  for (const [p,q] of bids) if (p>=lo) sb+=q;
+  for (const [p,q] of asks) if (p<=hi) sa+=q;
+  const pb = sb+sa ? sb/(sb+sa)*100 : 50;
+  $('gb').style.width=pb+'%'; $('ga').style.width=(100-pb)+'%';
+  $('gbt').textContent=`Alış ${fmt(pb,0)}% · ${fmtQ(sb)} BTC`; $('gat').textContent=`${fmtQ(sa)} BTC · ${fmt(100-pb,0)}% Satış`;
+
+  // duvarlar
+  const nRows=Math.floor((H-VOL_H-18)/ROWH), topK=(viewCenter??Math.round(a.mid/GROUP))+Math.floor(nRows/2);
+  const B=[],A=[];
+  for (let r=0;r<nRows;r++){ const k=topK-r, i=k-a.base; if(i<0||i>=a.bid.length) continue;
+    if (a.bid[i]>0) B.push([k*GROUP,a.bid[i]]); if (a.ask[i]>0) A.push([k*GROUP,a.ask[i]]); }
+  B.sort((x,y)=>y[1]-x[1]); A.sort((x,y)=>y[1]-x[1]);
+  const rowsHtml=(arr,cls)=>arr.slice(0,5).map(([p,q])=>`<tr><td class="${cls}">${fmt(p,0)}</td><td>${fmtQ(q)} BTC</td><td class="m">${fmtUsd(p*q)}</td><td class="m">${((p/a.mid-1)*100).toFixed(2)}%</td></tr>`).join('');
+  $('walls').innerHTML = `<tr><td colspan=4 class="a">Satış duvarları (direnç)</td></tr>${rowsHtml(A.sort((x,y)=>y[1]-x[1]),'a')}<tr><td colspan=4 class="b" style="padding-top:6px">Alış duvarları (destek)</td></tr>${rowsHtml(B,'b')}`;
+
+  drawDepth();
+}
+
+function renderBig(){
+  const mx=Math.max(1,...bigList.map(t=>t.p*t.q));
+  $('bigt').innerHTML = bigList.map(t=>{ const u=t.p*t.q, w=(u/mx*100).toFixed(1), c=t.buy?'var(--bid)':'var(--ask)';
+    return `<tr><td class="m">${new Date(t.t).toLocaleTimeString('tr-TR')}</td><td class="${t.buy?'b':'a'}">${t.buy?'ALIŞ':'SATIŞ'}</td><td>${fmt(t.p,1)}</td><td class="bar"><i style="width:${w}%;background:${c}"></i><span>${fmtUsd(u)}</span></td></tr>`; }).join('') || '<tr><td class="m">henüz yok</td></tr>';
+}
+
+function drawDepth(){
+  const d=$('depth'), c=d.getContext('2d'), w=d.width/DPR, h=d.height/DPR;
+  c.setTransform(DPR,0,0,DPR,0,0); c.clearRect(0,0,w,h);
+  const mid=cur.mid, lo=mid*0.99, hi=mid*1.01;
+  const bs=[...bids].filter(([p])=>p>=lo).sort((x,y)=>y[0]-x[0]);
+  const as=[...asks].filter(([p])=>p<=hi).sort((x,y)=>x[0]-y[0]);
+  let cb=0, ca=0; const pb=bs.map(([p,q])=>[p,cb+=q]), pa=as.map(([p,q])=>[p,ca+=q]);
+  const maxC=Math.max(cb,ca,1e-9), X=p=>(p-lo)/(hi-lo)*w, Y=v=>h-14-v/maxC*(h-20);
+  const area=(pts,col)=>{ if(!pts.length) return; c.beginPath(); c.moveTo(X(pts[0][0]),Y(0));
+    let prevY=Y(0); for (const [p,v] of pts){ c.lineTo(X(p),prevY); prevY=Y(v); c.lineTo(X(p),prevY); }
+    c.lineTo(X(pts[pts.length-1][0]),Y(0)); c.closePath(); c.fillStyle=col+'33'; c.fill(); c.strokeStyle=col; c.lineWidth=1.2; c.stroke(); };
+  area(pb,'#1fc77e'); area(pa,'#f0465a');
+  c.fillStyle='#7d879c'; c.font='10px system-ui'; c.textAlign='center';
+  c.fillText(fmt(lo,0),18,h-3); c.fillText(fmt(mid,0),w/2,h-3); c.fillText(fmt(hi,0),w-18,h-3);
+  c.textAlign='left'; c.fillText(`Σ alış ${fmtQ(cb)}  ·  Σ satış ${fmtQ(ca)} BTC`, 4, 10);
+}
+
+// ---------- kontroller ----------
+let capT=null;
+function startCapture(){ clearInterval(capT); capT=setInterval(capture, INTERVAL); }
+function resetHistory(){ cols=[]; viewCenter=null; ref=0; cur=null; BASE=0; pendTrades=[]; restoredInfo=''; }
+$('grp').onchange=e=>{ GROUP=+e.target.value; viewCenter=null; ref=0; cur=aggregate()||null; }; // geçmiş korunur
+$('rowh').onchange=e=>{ ROWH=+e.target.value; viewCenter=null; };
+$('spd').onchange=e=>{ INTERVAL=+e.target.value; resetHistory(); startCapture(); restoreHistory(); };
+$('big').onchange=e=>{ BIG=+e.target.value; };
+$('lvl').onchange=e=>{ LVL=+e.target.value; };
+$('lw').onchange=e=>{ LW=+e.target.value; };
+$('lop').onchange=e=>{ LOP=+e.target.value; };
+$('sym').onchange=e=>{ SYM=e.target.value.trim().toUpperCase(); resetHistory(); trades=[]; bigList=[]; renderBig(); connect(); restoreHistory(); };
+$('clr').onclick=async()=>{ if(!confirm('Kayıtlı tüm geçmiş silinsin mi?')) return; const d=await dbP; for (const st of ['cols','trades']) d.transaction(st,'readwrite').objectStore(st).clear(); resetHistory(); trades=[]; bigList=[]; renderBig(); };
+
+resize(); renderBig(); connect(); startCapture(); restoreHistory(); requestAnimationFrame(draw);
+</script>
+</body>
+</html>
