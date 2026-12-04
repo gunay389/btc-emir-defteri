@@ -19,7 +19,8 @@
   #status{margin-left:auto;font-size:12px;color:var(--mut)}
   #status i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#555;margin-right:5px}
   #status.ok i{background:var(--bid)} #status.err i{background:var(--ask)}
-  main{display:flex;height:calc(100% - 56px)}
+  body{display:flex;flex-direction:column;overflow:hidden}
+  main{display:flex;flex:1;min-height:0}
   #wrap{flex:1;position:relative;min-width:0}
   #hm{width:100%;height:100%;display:block;cursor:crosshair}
   #tip{position:absolute;pointer-events:none;background:#000d;border:1px solid var(--line);padding:4px 7px;border-radius:4px;font-size:12px;display:none;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -249,6 +250,7 @@ function resize(){
   d.width=Math.round(dr.width*DPR); d.height=Math.round(dr.height*DPR);
 }
 window.addEventListener('resize', resize);
+new ResizeObserver(()=>resize()).observe(document.getElementById('wrap')); // başlık satır atlayınca da yeniden boyutlan
 
 function draw(){
   requestAnimationFrame(draw);
