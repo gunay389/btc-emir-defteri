@@ -48,6 +48,7 @@
   <label>Gruplama ($)<select id="grp"><option>1</option><option>5</option><option selected>10</option><option>25</option><option>50</option><option>100</option></select></label>
   <label>Satır yüksekliği<select id="rowh"><option>4</option><option>6</option><option selected>8</option><option>12</option><option>16</option></select></label>
   <label>Zaman adımı<select id="spd"><option value="250">0.25 sn</option><option value="500" selected>0.5 sn</option><option value="1000">1 sn</option><option value="3000">3 sn</option></select></label>
+  <label>Defter çubuk ölçeği<select id="qsc"><option value="0" selected>Oto (görünen en büyük)</option><option value="10">10 BTC</option><option value="25">25 BTC</option><option value="50">50 BTC</option><option value="100">100 BTC</option><option value="200">200 BTC</option><option value="500">500 BTC</option></select> <span id="qinfo" style="color:#7d879c"></span></label>
   <label>Büyük işlem ($)<select id="big"><option>50000</option><option selected>100000</option><option>250000</option><option>1000000</option></select></label>
   <label>Yatay çizgiler ($)<select id="lvl"><option value="0">Kapalı</option><option>100</option><option>250</option><option selected>500</option><option>1000</option></select></label>
   <label>Çizgi kalınlığı<select id="lw"><option value="1">1 px</option><option value="2" selected>2 px</option><option value="3">3 px</option><option value="4">4 px</option></select></label>
@@ -87,7 +88,7 @@ const fmt = (n, d=1) => n.toLocaleString('tr-TR', {minimumFractionDigits:d, maxi
 const fmtQ = q => q >= 100 ? fmt(q,0) : q >= 10 ? fmt(q,1) : fmt(q,2);
 const fmtUsd = v => v >= 1e6 ? fmt(v/1e6,2)+' M$' : fmt(v/1e3,0)+' K$';
 
-let SYM = 'BTCUSDT', GROUP = 10, ROWH = 8, INTERVAL = 500, BIG = 100000, LVL = 500, LW = 2, LOP = 0.75, LCOL = '#ffffff', LFS = 14, PFS = 14;
+let frameN = 0, SYM = 'BTCUSDT', GROUP = 10, ROWH = 8, INTERVAL = 500, BIG = 100000, LVL = 500, LW = 2, LOP = 0.75, LCOL = '#ffffff', LFS = 14, PFS = 14, QSC = 0;
 const VOL_H = 120; // alttaki büyük işlem çubukları paneli
 const COLW = 2, HALF = 500, MAXCOLS = 2400, LADDER_W = 230;
 
@@ -327,6 +328,13 @@ function draw(){
   let maxQ=0;
   for (let r=0;r<nRows;r++){ const i=topK-r-cur.base; if(i>=0&&i<cur.bid.length) maxQ=Math.max(maxQ,cur.bid[i],cur.ask[i]); }
   const barX=heatW+70, barW=LADDER_W-76;
+  // ölçek: Oto = görünen en büyük emir, yoksa sabit BTC (aşan çubuk tam genişlikte kesilir)
+  const qScale = QSC>0 ? QSC : Math.max(maxQ,1e-9);
+  const qw = q => Math.max(1, Math.min(1, q/qScale)*barW);
+  // bilgi: görünen en büyük emir + medyan (hangi ölçeği seçeceğine fikir versin)
+  if ((++frameN)%10===0){ const all=[]; for (let r=0;r<nRows;r++){ const i=topK-r-cur.base; if(i>=0&&i<cur.bid.length){ if(cur.bid[i]>0) all.push(cur.bid[i]); if(cur.ask[i]>0) all.push(cur.ask[i]); } }
+    all.sort((a,b)=>a-b); const med=all.length?all[all.length>>1]:0;
+    $('qinfo').textContent = `en büyük ${fmtQ(maxQ)} · medyan ${fmtQ(med)} BTC`; }
   ctx.font='10px ui-monospace,Consolas,monospace'; ctx.textBaseline='middle';
   const labelStep=Math.max(1,Math.ceil(13/ROWH));
   ctx.font='10px ui-monospace,Consolas,monospace';
@@ -334,8 +342,9 @@ function draw(){
     const k=topK-r, i=k-cur.base, y=r*ROWH;
     if (i<0||i>=cur.bid.length) continue;
     const qb=cur.bid[i], qa=cur.ask[i];
-    if (qb>0){ ctx.fillStyle='#1fc77e'; ctx.fillRect(barX, y+0.5, Math.max(1,qb/maxQ*barW), Math.max(1,ROWH-1)); }
-    if (qa>0){ ctx.fillStyle='#f0465a'; ctx.fillRect(barX, y+0.5, Math.max(1,qa/maxQ*barW), Math.max(1,ROWH-1)); }
+    if (qb>0){ ctx.fillStyle='#1fc77e'; ctx.fillRect(barX, y+0.5, qw(qb), Math.max(1,ROWH-1)); }
+    if (qa>0){ ctx.fillStyle='#f0465a'; ctx.fillRect(barX, y+0.5, qw(qa), Math.max(1,ROWH-1)); }
+    if (Math.max(qb,qa)>qScale && QSC>0){ ctx.fillStyle='#fff'; ctx.fillRect(barX+barW-2, y+0.5, 2, Math.max(1,ROWH-1)); } // ölçeği aşıyor
     const q=qb+qa;
     if (q>=wallMin && ROWH>=6){
       ctx.fillStyle='#fff'; ctx.textAlign='right'; ctx.fillText(fmtQ(q), heatW+LADDER_W-4, y+ROWH/2);
@@ -487,16 +496,17 @@ $('lop').onchange=e=>{ LOP=+e.target.value; };
 $('lcol').oninput=e=>{ LCOL=e.target.value; };
 $('lfs').onchange=e=>{ LFS=+e.target.value; };
 $('pfs').onchange=e=>{ PFS=+e.target.value; };
+$('qsc').onchange=e=>{ QSC=+e.target.value; };
 $('sym').onchange=e=>{ SYM=e.target.value.trim().toUpperCase(); resetHistory(); trades=[]; bigList=[]; renderBig(); connect(); };
 
 // ---------- ayarlar kalıcı (localStorage) ----------
-const SET_IDS=['sym','grp','rowh','spd','big','lvl','lw','lop','lfs','pfs','lcol'], SET_KEY='btc-emir-defteri-ayarlar';
+const SET_IDS=['sym','grp','rowh','spd','big','lvl','lw','lop','lfs','pfs','lcol','qsc'], SET_KEY='btc-emir-defteri-ayarlar';
 try{
   const sv=JSON.parse(localStorage.getItem(SET_KEY)||'{}');
   for (const id of SET_IDS) if (sv[id]!=null){ const el=$(id); el.value=sv[id]; if (el.value!==String(sv[id])) el.value=el.defaultValue; }
 }catch(e){}
 SYM=$('sym').value.trim().toUpperCase()||'BTCUSDT'; GROUP=+$('grp').value; ROWH=+$('rowh').value; INTERVAL=+$('spd').value;
-BIG=+$('big').value; LVL=+$('lvl').value; LW=+$('lw').value; LOP=+$('lop').value; LFS=+$('lfs').value; PFS=+$('pfs').value; LCOL=$('lcol').value;
+BIG=+$('big').value; LVL=+$('lvl').value; LW=+$('lw').value; LOP=+$('lop').value; LFS=+$('lfs').value; PFS=+$('pfs').value; LCOL=$('lcol').value; QSC=+$('qsc').value;
 const saveSettings=()=>{ const o={}; for (const id of SET_IDS) o[id]=$(id).value; try{ localStorage.setItem(SET_KEY, JSON.stringify(o)); }catch(e){} };
 document.querySelector('header').addEventListener('change', saveSettings);
 document.querySelector('header').addEventListener('input', saveSettings);
