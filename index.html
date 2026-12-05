@@ -462,7 +462,7 @@ function updateSide(){
 function renderBig(){
   const mx=Math.max(1,...bigList.map(t=>t.p*t.q));
   $('bigt').innerHTML = bigList.map(t=>{ const u=t.p*t.q, w=(u/mx*100).toFixed(1), c=t.buy?'var(--bid)':'var(--ask)';
-    return `<tr><td class="m">${new Date(t.t).toLocaleTimeString('tr-TR')}</td><td class="${t.buy?'b':'a'}">${t.buy?'ALIŞ':'SATIŞ'}</td><td>${fmt(t.p,1)}</td><td class="bar"><i style="width:${w}%;background:${c}"></i><span>${fmtUsd(u)}</span></td></tr>`; }).join('') || '<tr><td class="m">henüz yok</td></tr>';
+    return `<tr><td class="m">${new Date(t.t).toLocaleTimeString('tr-TR')}</td><td class="${t.buy?'b':'a'}">${fmt(t.p,1)}</td><td class="bar"><i style="width:${w}%;background:${c}"></i><span>${fmtUsd(u)}</span></td></tr>`; }).join('') || '<tr><td class="m">henüz yok</td></tr>';
 }
 
 function drawDepth(){
