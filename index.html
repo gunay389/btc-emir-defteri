@@ -16,6 +16,9 @@
   select,input{background:#0d121b;color:var(--txt);border:1px solid var(--line);border-radius:4px;padding:3px 6px;font:inherit}
   input{width:95px;text-transform:uppercase}
   label{color:var(--mut);font-size:11px;display:flex;flex-direction:column;gap:2px}
+  .exs{display:flex;gap:10px;align-items:center;color:var(--txt,#ddd);font-size:12px;height:26px}
+  .exs span{display:flex;align-items:center;gap:4px} .exs input{margin:0;width:14px;height:14px;padding:0;accent-color:var(--acc)}
+  .exs i{display:inline-block;width:7px;height:7px;border-radius:50%;background:#555} .exs i.ok{background:var(--bid)} .exs i.err{background:var(--ask)}
   #status{margin-left:auto;font-size:12px;color:var(--mut)}
   #status i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#555;margin-right:5px}
   #status.ok i{background:var(--bid)} #status.err i{background:var(--ask)}
@@ -46,6 +49,7 @@
   <div class="kv"><b id="fund">—</b><span>Funding / kalan</span></div>
   <div class="kv"><b id="cvd">—</b><span>Net alım (5 dk, BTC)</span></div>
   <label>Sembol<input id="sym" value="BTCUSDT"></label>
+  <label>Borsalar<span class="exs"><span title="Binance Futures (her zaman açık, fiyat referansı)"><i id="st-bn"></i>Binance</span><span><input type="checkbox" id="ex-okx" checked><i id="st-okx"></i>OKX</span><span><input type="checkbox" id="ex-bybit" checked><i id="st-bybit"></i>Bybit</span></span></label>
   <label>Gruplama ($)<select id="grp"><option>1</option><option>5</option><option>10</option><option selected>25</option><option>50</option><option>100</option></select></label>
   <label>Satır yüksekliği<select id="rowh"><option selected>4</option><option>6</option><option>8</option><option>12</option><option>16</option></select></label>
   <label>Zaman adımı<select id="spd"><option value="250">0.25 sn</option><option value="500" selected>0.5 sn</option><option value="1000">1 sn</option><option value="3000">3 sn</option></select></label>
@@ -129,6 +133,7 @@ function connect(){
   ws2 = new WebSocket(`wss://fstream.binance.com/market/stream?streams=${s}@aggTrade/${s}@markPrice@1s`);
   setStatus('', 'bağlanıyor…');
   ws.onopen = () => { if (g===gen) loadSnapshot(g); };
+  connectOkx(g); connectBybit(g);
   const onMsg = ev => {
     if (g!==gen) return;
     const m = JSON.parse(ev.data), d = m.data, st = m.stream;
@@ -137,7 +142,7 @@ function connect(){
     else if (st.endsWith('@markPrice@1s')) { mark=+d.p; fundRate=+d.r; fundT=d.T; }
   };
   ws.onmessage = ws2.onmessage = onMsg;
-  ws.onerror = ws2.onerror = () => setStatus('err','bağlantı hatası');
+  ws.onerror = ws2.onerror = () => { setStatus('err','bağlantı hatası'); exState('bn','err'); };
   ws.onclose = ws2.onclose = () => { if (g!==gen) return; setStatus('err','koptu, yeniden bağlanıyor…'); reconnectT = setTimeout(connect, 2000); };
 }
 let ws2 = null;
@@ -161,7 +166,7 @@ async function loadSnapshot(g){
     }
     if (first) prevU = L; // buffer boştu; ilk olay pu===L ya da U<=L<=u olmalı
     buf = []; synced = true; firstLive = first;
-    setStatus('ok', 'canlı · '+SYM);
+    setStatus('ok', 'canlı · '+SYM); exState('bn','ok');
   }catch(err){
     setStatus('err','snapshot alınamadı: '+err.message);
     setTimeout(()=>{ if (g===gen) loadSnapshot(g); }, 3000);
@@ -183,8 +188,10 @@ function applyDiff(e){
 }
 
 function onTrade(d){
-  const t = { t:d.T, p:+d.p, q:+d.q, buy:!d.m };
-  trades.push(t);
+  const t = d.ex ? d : { t:d.T, p:+d.p, q:+d.q, buy:!d.m, ex:'Binance' };
+  // borsalar arası gecikme: zamana göre sıralı tut
+  let j=trades.length; while (j>0 && trades[j-1].t>t.t) j--;
+  trades.splice(j,0,t);
   if (t.p*t.q >= BIG){ bigList.unshift(t); if (bigList.length>14) bigList.pop(); renderBig(); }
 }
 
@@ -197,9 +204,74 @@ function aggregate(){
   if (bb>=ba) return null;
   const mid=(bb+ba)/2, midK=Math.round(mid/GROUP), base=midK-HALF, N=2*HALF+1;
   const bid=new Float32Array(N), ask=new Float32Array(N);
-  for (const [p,q] of bids){ const i=Math.floor(p/GROUP)-base; if (i>=0&&i<N) bid[i]+=q; }
-  for (const [p,q] of asks){ const i=Math.ceil(p/GROUP)-base; if (i>=0&&i<N) ask[i]+=q; }
+  for (const [p,q] of MB){ const i=Math.floor(p/GROUP)-base; if (i>=0&&i<N) bid[i]+=q; }
+  for (const [p,q] of MA){ const i=Math.ceil(p/GROUP)-base; if (i>=0&&i<N) ask[i]+=q; }
   return { base, bid, ask, mid, bb, ba };
+}
+
+// ---------- diğer borsalar (OKX, Bybit vadeli) ----------
+const EX = {
+  okx:   { name:'OKX',   on:true, b:new Map(), a:new Map(), ok:false, ws:null, ping:null, seq:null, ct:0.01 },
+  bybit: { name:'Bybit', on:true, b:new Map(), a:new Map(), ok:false, ws:null, ping:null },
+};
+function exState(k, cls){ const el=$('st-'+k); if (el) el.className=cls; }
+function exStop(k){ const e=EX[k]; clearInterval(e.ping); e.ping=null; if (e.ws){ e.ws.onclose=null; e.ws.close(); e.ws=null; } e.b=new Map(); e.a=new Map(); e.ok=false; e.seq=null; exState(k,''); }
+function exRetry(k, g){ setTimeout(()=>{ if (g===gen && EX[k].on) (k==='okx'?connectOkx:connectBybit)(g); }, 3000); }
+const sideSet=(m,p,q)=>{ q===0 ? m.delete(p) : m.set(p,q); };
+
+async function connectOkx(g){
+  const e=EX.okx; exStop('okx'); if (!e.on) return;
+  const m=SYM.match(/^(.+)USDT$/); if (!m){ exState('okx','err'); return; }
+  const inst=`${m[1]}-USDT-SWAP`;
+  try{ const r=await (await fetch(`https://www.okx.com/api/v5/public/instruments?instType=SWAP&instId=${inst}`)).json(); e.ct=+r.data[0].ctVal||0.01; }
+  catch(err){ exState('okx','err'); return exRetry('okx',g); }
+  if (g!==gen || !e.on || e.ws) return;
+  const w=e.ws=new WebSocket('wss://ws.okx.com:8443/ws/v5/public');
+  w.onopen=()=>{ w.send(JSON.stringify({op:'subscribe',args:[{channel:'books',instId:inst},{channel:'trades',instId:inst}]})); e.ping=setInterval(()=>w.readyState===1&&w.send('ping'),25000); };
+  w.onmessage=ev=>{
+    if (g!==gen || ev.data==='pong') return;
+    const msg=JSON.parse(ev.data); if (!msg.data) return;
+    const ch=msg.arg.channel;
+    if (ch==='books'){
+      const d=msg.data[0];
+      if (msg.action==='snapshot'){ e.b=new Map(); e.a=new Map(); }
+      else if (e.seq===null || d.prevSeqId!==e.seq){ w.close(); return; } // sıra bozuldu -> yeniden bağlan
+      for (const [p,q] of d.bids) sideSet(e.b,+p,+q*e.ct);
+      for (const [p,q] of d.asks) sideSet(e.a,+p,+q*e.ct);
+      e.seq=d.seqId; e.ok=true; exState('okx','ok');
+    } else if (ch==='trades'){
+      for (const t of msg.data) onTrade({ t:+t.ts, p:+t.px, q:+t.sz*e.ct, buy:t.side==='buy', ex:'OKX' });
+    }
+  };
+  w.onclose=()=>{ if (g!==gen || e.ws!==w) return; exStop('okx'); exState('okx','err'); exRetry('okx',g); };
+}
+
+function connectBybit(g){
+  const e=EX.bybit; exStop('bybit'); if (!e.on) return;
+  const w=e.ws=new WebSocket('wss://stream.bybit.com/v5/public/linear');
+  w.onopen=()=>{ w.send(JSON.stringify({op:'subscribe',args:[`orderbook.1000.${SYM}`,`publicTrade.${SYM}`]})); e.ping=setInterval(()=>w.readyState===1&&w.send('{"op":"ping"}'),20000); };
+  w.onmessage=ev=>{
+    if (g!==gen) return;
+    const msg=JSON.parse(ev.data); if (!msg.topic) return;
+    if (msg.topic.startsWith('orderbook')){
+      const d=msg.data;
+      if (msg.type==='snapshot' || d.u===1){ e.b=new Map(); e.a=new Map(); }
+      else if (!e.ok) return;
+      for (const [p,q] of d.b) sideSet(e.b,+p,+q);
+      for (const [p,q] of d.a) sideSet(e.a,+p,+q);
+      e.ok=true; exState('bybit','ok');
+    } else if (msg.topic.startsWith('publicTrade')){
+      for (const t of msg.data) onTrade({ t:+t.T, p:+t.p, q:+t.v, buy:t.S==='Buy', ex:'Bybit' });
+    }
+  };
+  w.onclose=()=>{ if (g!==gen || e.ws!==w) return; exStop('bybit'); exState('bybit','err'); exRetry('bybit',g); };
+}
+
+// tüm açık borsaların seviyeleri tek listede (her capture'da bir kez)
+let MB=[], MA=[];
+function mergeBooks(){
+  MB=[...bids]; MA=[...asks];
+  for (const k in EX){ const e=EX[k]; if (!e.on||!e.ok) continue; for (const x of e.b) MB.push(x); for (const x of e.a) MA.push(x); }
 }
 
 let BASE = 0;
@@ -223,13 +295,14 @@ function pushCol(list, col){
 }
 
 function capture(){
+  mergeBooks();
   const a = aggregate(); if (!a) return;
   cur = a;
   // geçmiş en ince çözünürlükte (BTC için 1 $) saklanır; gruplama değişince yeniden toplanır
   if (!BASE) BASE = Math.pow(10, Math.floor(Math.log10(a.mid)) - 4);
   const lo=a.mid*0.95, hi=a.mid*1.05, bm=new Map(), am=new Map();
-  for (const [p,q] of bids) if (p>=lo){ const k=Math.floor(p/BASE+1e-9); bm.set(k,(bm.get(k)||0)+q); }
-  for (const [p,q] of asks) if (p<=hi){ const k=Math.ceil(p/BASE-1e-9);  am.set(k,(am.get(k)||0)+q); }
+  for (const [p,q] of MB) if (p>=lo){ const k=Math.floor(p/BASE+1e-9); bm.set(k,(bm.get(k)||0)+q); }
+  for (const [p,q] of MA) if (p<=hi){ const k=Math.ceil(p/BASE-1e-9);  am.set(k,(am.get(k)||0)+q); }
   const now=Date.now();
   const col={ t:now, mid:a.mid, bi:Int32Array.from(bm.keys()), bq:Float32Array.from(bm.values()),
               ai:Int32Array.from(am.keys()), aq:Float32Array.from(am.values()), cache:null };
@@ -442,8 +515,8 @@ function updateSide(){
 
   // denge ±0.5%
   let sb=0, sa=0; const lo=a.mid*0.995, hi=a.mid*1.005;
-  for (const [p,q] of bids) if (p>=lo) sb+=q;
-  for (const [p,q] of asks) if (p<=hi) sa+=q;
+  for (const [p,q] of MB) if (p>=lo) sb+=q;
+  for (const [p,q] of MA) if (p<=hi) sa+=q;
   const pb = sb+sa ? sb/(sb+sa)*100 : 50;
   $('gb').style.width=pb+'%'; $('ga').style.width=(100-pb)+'%';
   $('gbt').textContent=`Alış ${fmt(pb,0)}% · ${fmtQ(sb)} BTC`; $('gat').textContent=`${fmtQ(sa)} BTC · ${fmt(100-pb,0)}% Satış`;
@@ -463,15 +536,15 @@ function updateSide(){
 function renderBig(){
   const mx=Math.max(1,...bigList.map(t=>t.p*t.q));
   $('bigt').innerHTML = bigList.map(t=>{ const u=t.p*t.q, w=(u/mx*100).toFixed(1), c=t.buy?'var(--bid)':'var(--ask)';
-    return `<tr><td class="m">${new Date(t.t).toLocaleTimeString('tr-TR')}</td><td class="${t.buy?'b':'a'}">${fmt(t.p,1)}</td><td class="bar"><i style="width:${w}%;background:${c}"></i><span>${fmtUsd(u)}</span></td></tr>`; }).join('') || '<tr><td class="m">henüz yok</td></tr>';
+    return `<tr><td class="m">${new Date(t.t).toLocaleTimeString('tr-TR')}</td><td class="m">${t.ex}</td><td class="${t.buy?'b':'a'}">${fmt(t.p,1)}</td><td class="bar"><i style="width:${w}%;background:${c}"></i><span>${fmtUsd(u)}</span></td></tr>`; }).join('') || '<tr><td class="m">henüz yok</td></tr>';
 }
 
 function drawDepth(){
   const d=$('depth'), c=d.getContext('2d'), w=d.width/DPR, h=d.height/DPR;
   c.setTransform(DPR,0,0,DPR,0,0); c.clearRect(0,0,w,h);
   const mid=cur.mid, lo=mid*0.99, hi=mid*1.01;
-  const bs=[...bids].filter(([p])=>p>=lo).sort((x,y)=>y[0]-x[0]);
-  const as=[...asks].filter(([p])=>p<=hi).sort((x,y)=>x[0]-y[0]);
+  const bs=MB.filter(([p])=>p>=lo).sort((x,y)=>y[0]-x[0]);
+  const as=MA.filter(([p])=>p<=hi).sort((x,y)=>x[0]-y[0]);
   let cb=0, ca=0; const pb=bs.map(([p,q])=>[p,cb+=q]), pa=as.map(([p,q])=>[p,ca+=q]);
   const maxC=Math.max(cb,ca,1e-9), X=p=>(p-lo)/(hi-lo)*w, Y=v=>h-14-v/maxC*(h-20);
   const area=(pts,col)=>{ if(!pts.length) return; c.beginPath(); c.moveTo(X(pts[0][0]),Y(0));
@@ -487,7 +560,7 @@ function drawDepth(){
 let capT=null;
 function startCapture(){ clearInterval(capT); capT=setInterval(capture, INTERVAL); }
 function resetHistory(){ cols=[]; viewCenter=null; ref=0; cur=null; BASE=0; }
-$('grp').onchange=e=>{ GROUP=+e.target.value; viewCenter=null; ref=0; cur=aggregate()||null; }; // geçmiş korunur
+$('grp').onchange=e=>{ GROUP=+e.target.value; viewCenter=null; ref=0; mergeBooks(); cur=aggregate()||null; }; // geçmiş korunur
 $('rowh').onchange=e=>{ ROWH=+e.target.value; viewCenter=null; };
 $('spd').onchange=e=>{ INTERVAL=+e.target.value; resetHistory(); startCapture(); };
 $('big').onchange=e=>{ BIG=+e.target.value; };
@@ -498,17 +571,19 @@ $('lcol').oninput=e=>{ LCOL=e.target.value; };
 $('lfs').onchange=e=>{ LFS=+e.target.value; };
 $('pfs').onchange=e=>{ PFS=+e.target.value; };
 $('qsc').onchange=e=>{ QSC=+e.target.value; };
+for (const k in EX) $('ex-'+k).onchange=e=>{ EX[k].on=e.target.checked; if (EX[k].on) (k==='okx'?connectOkx:connectBybit)(gen); else exStop(k); };
 $('sym').onchange=e=>{ SYM=e.target.value.trim().toUpperCase(); resetHistory(); trades=[]; bigList=[]; renderBig(); connect(); };
 
 // ---------- ayarlar kalıcı (localStorage) ----------
-const SET_IDS=['sym','grp','rowh','spd','big','lvl','lw','lop','lfs','pfs','lcol','qsc'], SET_KEY='btc-emir-defteri-ayarlar';
+const SET_IDS=['sym','grp','rowh','spd','big','lvl','lw','lop','lfs','pfs','lcol','qsc','ex-okx','ex-bybit'], SET_KEY='btc-emir-defteri-ayarlar';
 try{
   const sv=JSON.parse(localStorage.getItem(SET_KEY)||'{}');
-  for (const id of SET_IDS) if (sv[id]!=null){ const el=$(id); el.value=sv[id]; if (el.value!==String(sv[id])) el.value=el.defaultValue; }
+  for (const id of SET_IDS) if (sv[id]!=null){ const el=$(id); if (el.type==='checkbox'){ el.checked=!!sv[id]; continue; } el.value=sv[id]; if (el.value!==String(sv[id])) el.value=el.defaultValue; }
 }catch(e){}
 SYM=$('sym').value.trim().toUpperCase()||'BTCUSDT'; GROUP=+$('grp').value; ROWH=+$('rowh').value; INTERVAL=+$('spd').value;
 BIG=+$('big').value; LVL=+$('lvl').value; LW=+$('lw').value; LOP=+$('lop').value; LFS=+$('lfs').value; PFS=+$('pfs').value; LCOL=$('lcol').value; QSC=+$('qsc').value;
-const saveSettings=()=>{ const o={}; for (const id of SET_IDS) o[id]=$(id).value; try{ localStorage.setItem(SET_KEY, JSON.stringify(o)); }catch(e){} };
+for (const k in EX) EX[k].on=$('ex-'+k).checked;
+const saveSettings=()=>{ const o={}; for (const id of SET_IDS){ const el=$(id); o[id]=el.type==='checkbox'?el.checked:el.value; } try{ localStorage.setItem(SET_KEY, JSON.stringify(o)); }catch(e){} };
 document.querySelector('header').addEventListener('change', saveSettings);
 document.querySelector('header').addEventListener('input', saveSettings);
 
