@@ -46,16 +46,16 @@
   <div class="kv"><b id="fund">—</b><span>Funding / kalan</span></div>
   <div class="kv"><b id="cvd">—</b><span>Net alım (5 dk, BTC)</span></div>
   <label>Sembol<input id="sym" value="BTCUSDT"></label>
-  <label>Gruplama ($)<select id="grp"><option>1</option><option>5</option><option selected>10</option><option>25</option><option>50</option><option>100</option></select></label>
-  <label>Satır yüksekliği<select id="rowh"><option>4</option><option>6</option><option selected>8</option><option>12</option><option>16</option></select></label>
+  <label>Gruplama ($)<select id="grp"><option>1</option><option>5</option><option>10</option><option selected>25</option><option>50</option><option>100</option></select></label>
+  <label>Satır yüksekliği<select id="rowh"><option selected>4</option><option>6</option><option>8</option><option>12</option><option>16</option></select></label>
   <label>Zaman adımı<select id="spd"><option value="250">0.25 sn</option><option value="500" selected>0.5 sn</option><option value="1000">1 sn</option><option value="3000">3 sn</option></select></label>
-  <label>Defter çubuk ölçeği<select id="qsc"><option value="0" selected>Oto (görünen en büyük)</option><option value="10">10 BTC</option><option value="25">25 BTC</option><option value="50">50 BTC</option><option value="100">100 BTC</option><option value="200">200 BTC</option><option value="500">500 BTC</option><option value="1000">1000 BTC</option><option value="2000">2000 BTC</option></select> <span id="qinfo" style="color:#7d879c"></span></label>
-  <label>Büyük işlem ($)<select id="big"><option>50000</option><option selected>100000</option><option>250000</option><option>1000000</option></select></label>
+  <label>Defter çubuk ölçeği<select id="qsc"><option value="0">Oto (görünen en büyük)</option><option value="10">10 BTC</option><option value="25">25 BTC</option><option value="50">50 BTC</option><option value="100">100 BTC</option><option value="200">200 BTC</option><option value="500">500 BTC</option><option selected value="1000">1000 BTC</option><option value="2000">2000 BTC</option></select> <span id="qinfo" style="color:#7d879c"></span></label>
+  <label>Büyük işlem ($)<select id="big"><option>50000</option><option>100000</option><option selected>250000</option><option>1000000</option></select></label>
   <label>Yatay çizgiler ($)<select id="lvl"><option value="0">Kapalı</option><option>100</option><option>250</option><option selected>500</option><option>1000</option></select></label>
   <label>Çizgi kalınlığı<select id="lw"><option value="1">1 px</option><option value="2" selected>2 px</option><option value="3">3 px</option><option value="4">4 px</option></select></label>
   <label>Görünürlük<select id="lop"><option value="0.25">%25</option><option value="0.5">%50</option><option value="0.75" selected>%75</option><option value="1">%100</option></select></label>
   <label>Seviye yazısı<select id="lfs"><option value="11">Küçük</option><option value="14" selected>Orta</option><option value="18">Büyük</option><option value="22">Çok büyük</option></select></label>
-  <label>Fiyat yazısı<select id="pfs"><option value="11">Küçük</option><option value="14" selected>Orta</option><option value="18">Büyük</option><option value="24">Çok büyük</option></select></label>
+  <label>Fiyat yazısı<select id="pfs"><option value="11">Küçük</option><option value="14">Orta</option><option selected value="18">Büyük</option><option value="24">Çok büyük</option></select></label>
   <label>Çizgi rengi<input type="color" id="lcol" value="#ffffff" style="width:46px;height:26px;padding:1px"></label>
   <div id="status"><i></i><span>bağlanıyor…</span></div>
 </header>
@@ -89,7 +89,7 @@ const fmt = (n, d=1) => n.toLocaleString('tr-TR', {minimumFractionDigits:d, maxi
 const fmtQ = q => q >= 100 ? fmt(q,0) : q >= 10 ? fmt(q,1) : fmt(q,2);
 const fmtUsd = v => v >= 1e6 ? fmt(v/1e6,2)+' M$' : fmt(v/1e3,0)+' K$';
 
-let frameN = 0, SYM = 'BTCUSDT', GROUP = 10, ROWH = 8, INTERVAL = 500, BIG = 100000, LVL = 500, LW = 2, LOP = 0.75, LCOL = '#ffffff', LFS = 14, PFS = 14, QSC = 0;
+let frameN = 0, SYM = 'BTCUSDT', GROUP = 25, ROWH = 4, INTERVAL = 500, BIG = 250000, LVL = 500, LW = 2, LOP = 0.75, LCOL = '#ffffff', LFS = 14, PFS = 18, QSC = 1000;
 const VOL_H = 120; // alttaki büyük işlem çubukları paneli
 const COLW = 2, HALF = 500, MAXCOLS = 2400, LADDER_W = 230;
 
