@@ -441,7 +441,7 @@ function draw(){
   }
   // anlık fiyat
   ctx.font=`bold ${PFS}px ui-monospace,Consolas,monospace`; ctx.textAlign='left'; ctx.textBaseline='middle';
-  const pt=fmt(cur.mid,1), ptw=ctx.measureText(pt).width+12, pbh=PFS+8;
+  const pt=fmt(cur.mid,0), ptw=ctx.measureText(pt).width+12, pbh=PFS+8;
   ctx.fillStyle='#f0b90b'; ctx.fillRect(heatW, yMid-pbh/2, ptw, pbh);
   ctx.fillStyle='#000'; ctx.fillText(pt, heatW+6, yMid+1);
   ctx.strokeStyle='#f0b90b88'; ctx.setLineDash([3,3]); ctx.beginPath(); ctx.moveTo(0,yMid); ctx.lineTo(heatW,yMid); ctx.stroke(); ctx.setLineDash([]);
@@ -503,10 +503,10 @@ cv.addEventListener('dblclick', ()=>{ viewCenter=null; });
 // ---------- yan panel ----------
 function updateSide(){
   const a=cur, now=Date.now();
-  $('px').textContent=fmt(a.mid,1);
+  $('px').textContent=fmt(a.mid,0);
   $('spread').textContent=fmt(a.ba-a.bb,1);
   if (mark!==null){
-    $('mark').textContent=fmt(mark,1);
+    $('mark').textContent=fmt(mark,0);
     const ms=Math.max(0,fundT-now), h=Math.floor(ms/3.6e6), m=Math.floor(ms%3.6e6/6e4);
     $('fund').innerHTML=`<span class="${fundRate>=0?'b':'a'}">${(fundRate*100).toFixed(4)}%</span> · ${h}s ${m}dk`;
   }
@@ -537,7 +537,7 @@ function updateSide(){
 function renderBig(){
   const mx=Math.max(1,...bigList.map(t=>t.p*t.q));
   $('bigt').innerHTML = bigList.map(t=>{ const u=t.p*t.q, w=(u/mx*100).toFixed(1), c=t.buy?'var(--bid)':'var(--ask)';
-    return `<tr><td class="m">${new Date(t.t).toLocaleTimeString('tr-TR')}</td><td class="m">${t.ex}</td><td class="${t.buy?'b':'a'}">${fmt(t.p,1)}</td><td class="bar"><i style="width:${w}%;background:${c}"></i><span>${fmtUsd(u)}</span></td></tr>`; }).join('') || '<tr><td class="m">henüz yok</td></tr>';
+    return `<tr><td class="m">${new Date(t.t).toLocaleTimeString('tr-TR')}</td><td class="m">${t.ex}</td><td class="${t.buy?'b':'a'}">${fmt(t.p,0)}</td><td class="bar"><i style="width:${w}%;background:${c}"></i><span>${fmtUsd(u)}</span></td></tr>`; }).join('') || '<tr><td class="m">henüz yok</td></tr>';
 }
 
 function drawDepth(){
