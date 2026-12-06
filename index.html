@@ -20,6 +20,11 @@
   .exs span{display:flex;align-items:center;gap:4px} .exs input{margin:0;width:14px;height:14px;padding:0;accent-color:var(--acc)}
   .exs i{display:inline-block;width:7px;height:7px;border-radius:50%;background:#555} .exs i.ok{background:var(--bid)} .exs i.err{background:var(--ask)}
   header{position:relative} #status{position:absolute;right:10px;top:4px;font-size:10px;color:var(--mut);white-space:nowrap}
+  details#more{position:relative;align-self:flex-end;margin-bottom:1px}
+  details#more summary{list-style:none;cursor:pointer;font-size:12px;color:var(--txt);background:#0d121b;border:1px solid var(--line);border-radius:4px;padding:2px 8px;white-space:nowrap}
+  details#more summary::-webkit-details-marker{display:none}
+  details#more[open] summary{border-color:var(--acc)}
+  details#more .pop{position:absolute;top:calc(100% + 4px);left:0;z-index:20;display:grid;grid-template-columns:auto auto;gap:8px 12px;padding:10px;background:var(--panel);border:1px solid var(--line);border-radius:6px;box-shadow:0 6px 20px #000a}
   #qinfo{color:#5d6a7c} label>select{align-self:flex-start}
   #status i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#555;margin-right:5px}
   #status.ok i{background:var(--bid)} #status.err i{background:var(--ask)}
@@ -57,11 +62,13 @@
   <label><span>Defter ölçeği <span id="qinfo"></span></span><select id="qsc"><option value="0">Oto</option><option value="10">10 BTC</option><option value="25">25 BTC</option><option value="50">50 BTC</option><option value="100">100 BTC</option><option value="200">200 BTC</option><option value="500">500 BTC</option><option selected value="1000">1000 BTC</option><option value="2000">2000 BTC</option></select></label>
   <label>Büyük işlem $<select id="big"><option value="50000">50K</option><option value="100000">100K</option><option value="250000" selected>250K</option><option value="1000000">1M</option></select></label>
   <label>Çizgi $<select id="lvl"><option value="0">Kapalı</option><option>100</option><option>250</option><option selected>500</option><option>1000</option></select></label>
-  <label>Kalınlık<select id="lw"><option value="1">1 px</option><option value="2" selected>2 px</option><option value="3">3 px</option><option value="4">4 px</option></select></label>
-  <label>Görünürlük<select id="lop"><option value="0.25">%25</option><option value="0.5">%50</option><option value="0.75" selected>%75</option><option value="1">%100</option></select></label>
-  <label>Seviye yazı<select id="lfs"><option value="11">Küçük</option><option value="14" selected>Orta</option><option value="18">Büyük</option><option value="22">Çok büyük</option></select></label>
-  <label>Fiyat yazı<select id="pfs"><option value="11">Küçük</option><option value="14">Orta</option><option selected value="18">Büyük</option><option value="24">Çok büyük</option></select></label>
-  <label>Renk<input type="color" id="lcol" value="#ffffff" style="width:34px;height:21px;padding:1px"></label>
+  <details id="more"><summary>Görünüm ▾</summary><div class="pop">
+    <label>Kalınlık<select id="lw"><option value="1">1 px</option><option value="2" selected>2 px</option><option value="3">3 px</option><option value="4">4 px</option></select></label>
+    <label>Görünürlük<select id="lop"><option value="0.25">%25</option><option value="0.5">%50</option><option value="0.75" selected>%75</option><option value="1">%100</option></select></label>
+    <label>Seviye yazı<select id="lfs"><option value="11">Küçük</option><option value="14" selected>Orta</option><option value="18">Büyük</option><option value="22">Çok büyük</option></select></label>
+    <label>Fiyat yazı<select id="pfs"><option value="11">Küçük</option><option value="14">Orta</option><option selected value="18">Büyük</option><option value="24">Çok büyük</option></select></label>
+    <label>Renk<input type="color" id="lcol" value="#ffffff" style="width:34px;height:21px;padding:1px"></label>
+  </div></details>
   <div id="status"><i></i><span>bağlanıyor…</span></div>
 </header>
 <main>
@@ -585,6 +592,8 @@ SYM=$('sym').value.trim().toUpperCase()||'BTCUSDT'; GROUP=+$('grp').value; ROWH=
 BIG=+$('big').value; LVL=+$('lvl').value; LW=+$('lw').value; LOP=+$('lop').value; LFS=+$('lfs').value; PFS=+$('pfs').value; LCOL=$('lcol').value; QSC=+$('qsc').value;
 for (const k in EX) EX[k].on=$('ex-'+k).checked;
 const saveSettings=()=>{ const o={}; for (const id of SET_IDS){ const el=$(id); o[id]=el.type==='checkbox'?el.checked:el.value; } try{ localStorage.setItem(SET_KEY, JSON.stringify(o)); }catch(e){} };
+// Görünüm menüsü: dışarı tıklayınca kapan
+document.addEventListener('click', e=>{ const d=document.getElementById('more'); if(d.open && !d.contains(e.target)) d.open=false; });
 document.querySelector('header').addEventListener('change', saveSettings);
 document.querySelector('header').addEventListener('input', saveSettings);
 
