@@ -379,11 +379,6 @@ function draw(){
     ctx.font=`bold ${LFS}px ui-monospace,Consolas,monospace`; ctx.textBaseline='middle'; ctx.textAlign='left';
     for (let m=Math.ceil(pBot/LVL)*LVL; m<=pTop; m+=LVL){
       const y=Math.round(pToY(m))+(LW%2?.5:0);
-      ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(heatW,y);
-      // koyu hale: parlak ısı bölgelerinde de çizgi seçilsin
-      ctx.globalAlpha=Math.min(1,LOP+0.15); ctx.strokeStyle='#000'; ctx.lineWidth=LW+3; ctx.stroke();
-      ctx.globalAlpha=LOP; ctx.strokeStyle=LCOL; ctx.lineWidth=LW; ctx.stroke();
-      ctx.globalAlpha=1;
       const t=fmt(m,0), tw=ctx.measureText(t).width+8;
       ctx.fillStyle='#000c'; ctx.fillRect(2,y-LFS/2-3,tw,LFS+6); ctx.fillStyle=LCOL; ctx.fillText(t,6,y+1);
     }
