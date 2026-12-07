@@ -45,6 +45,28 @@
   #bigt td:not(.bar){width:1%;white-space:nowrap} #bigt td.bar{width:auto}
   #depth{width:100%;height:170px;display:block}
   .hint{color:var(--mut);font-size:11px}
+  #mset{display:none;background:#0d121b;color:var(--txt);border:1px solid var(--line);border-radius:4px;padding:4px 10px;font:inherit;font-size:13px;margin-left:auto}
+  /* ---------- cep telefonu ---------- */
+  @media (max-width:760px){
+    body{overflow:auto;height:auto}
+    html,body{height:auto}
+    header{padding:6px 8px;gap:6px 10px}
+    header .price{font-size:22px;min-width:0}
+    #status{position:static;order:-1;width:100%}
+    #mset{display:block}
+    header>label,header>details#more{display:none}
+    header.open>label,header.open>details#more{display:flex}
+    header.open>details#more{display:block}
+    header>label{flex:1 1 40%}
+    select,input{font-size:15px;padding:5px 6px}
+    .exs{font-size:14px;height:30px} .exs input{width:18px;height:18px}
+    details#more summary{font-size:15px;padding:5px 10px}
+    details#more .pop{left:auto;right:0;max-width:calc(100vw - 20px)}
+    main{flex-direction:column;flex:none}
+    #wrap{flex:none;height:72svh}
+    #hm{touch-action:none}
+    aside{width:auto;border-left:0;border-top:1px solid var(--line);overflow:visible}
+  }
 </style>
 </head>
 <body>
@@ -54,6 +76,7 @@
   <div class="kv"><b id="mark">—</b><span>Mark</span></div>
   <div class="kv"><b id="fund">—</b><span>Funding/kalan</span></div>
   <div class="kv"><b id="cvd">—</b><span>Net alım 5dk</span></div>
+  <button id="mset" type="button">Ayarlar ▾</button>
   <label>Sembol<input id="sym" value="BTCUSDT"></label>
   <label>Borsalar<span class="exs"><span title="Binance Futures (her zaman açık, fiyat referansı)"><i id="st-bn"></i>Binance</span><span><input type="checkbox" id="ex-okx" checked><i id="st-okx"></i>OKX</span><span><input type="checkbox" id="ex-bybit" checked><i id="st-bybit"></i>Bybit</span></span></label>
   <label>Grup $<select id="grp"><option>1</option><option>5</option><option>10</option><option selected>25</option><option>50</option><option>100</option></select></label>
@@ -102,8 +125,9 @@ const fmtQ = q => q >= 100 ? fmt(q,0) : q >= 10 ? fmt(q,1) : fmt(q,2);
 const fmtUsd = v => v >= 1e6 ? fmt(v/1e6,2)+' M$' : fmt(v/1e3,0)+' K$';
 
 let frameN = 0, SYM = 'BTCUSDT', GROUP = 25, ROWH = 4, INTERVAL = 500, BIG = 250000, LVL = 500, LW = 2, LOP = 0.75, LCOL = '#ffffff', LFS = 14, PFS = 18, QSC = 1000;
-const VOL_H = 120; // alttaki büyük işlem çubukları paneli
-const COLW = 2, HALF = 500, MAXCOLS = 2400, LADDER_W = 230;
+let VOL_H = 120; // alttaki büyük işlem çubukları paneli (telefonda küçülür)
+const COLW = 2, HALF = 500, MAXCOLS = 2400;
+let LADDER_W = 230; // sağdaki anlık defter genişliği (telefonda daralır)
 
 let bids = new Map(), asks = new Map();
 let synced = false, buf = [], prevU = 0, ws = null, gen = 0, reconnectT = null;
@@ -327,6 +351,9 @@ let W=0,H=0,DPR=1;
 function resize(){
   DPR=window.devicePixelRatio||1;
   const r=cv.getBoundingClientRect(); W=r.width; H=r.height;
+  const phone = W < 600;
+  LADDER_W = phone ? Math.max(120, Math.round(W*0.32)) : 230;
+  VOL_H = phone ? 80 : 120;
   cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR);
   ctx.setTransform(DPR,0,0,DPR,0,0);
   const d=$('depth'), dr=d.getBoundingClientRect();
@@ -406,7 +433,7 @@ function draw(){
   ctx.fillStyle='#0f131c'; ctx.fillRect(heatW,0,LADDER_W,H);
   let maxQ=0;
   for (let r=0;r<nRows;r++){ const i=topK-r-cur.base; if(i>=0&&i<cur.bid.length) maxQ=Math.max(maxQ,cur.bid[i],cur.ask[i]); }
-  const barX=heatW+70, barW=LADDER_W-76;
+  const lblW = LADDER_W<200 ? 50 : 70, barX=heatW+lblW, barW=LADDER_W-lblW-6;
   // ölçek: Oto = görünen en büyük emir, yoksa sabit BTC (aşan çubuk tam genişlikte kesilir)
   const qScale = QSC>0 ? QSC : Math.max(maxQ,1e-9);
   const qw = q => Math.max(1, Math.min(1, q/qScale)*barW);
@@ -501,6 +528,20 @@ function draw(){
 
 cv.addEventListener('mousemove', e=>{ const r=cv.getBoundingClientRect(); hover={x:e.clientX-r.left,y:e.clientY-r.top}; });
 cv.addEventListener('mouseleave', ()=>hover=null);
+// dokunmatik: dokun = bilgi kutusu, dikey sürükle = fiyatta kaydır, çift dokun = ortala
+let tch=null, lastTap=0;
+cv.addEventListener('pointerdown', e=>{ if (e.pointerType==='mouse') return;
+  const r=cv.getBoundingClientRect(); hover={x:e.clientX-r.left,y:e.clientY-r.top};
+  tch={y:e.clientY, acc:0, moved:false};
+  const now=Date.now(); if (now-lastTap<300){ viewCenter=null; } lastTap=now; });
+cv.addEventListener('pointermove', e=>{ if (e.pointerType==='mouse' || !tch) return;
+  const r=cv.getBoundingClientRect(); hover={x:e.clientX-r.left,y:e.clientY-r.top};
+  tch.acc += e.clientY - tch.y; tch.y = e.clientY;
+  const steps = Math.trunc(tch.acc/ROWH);
+  if (steps && viewCenter!==null){ viewCenter += steps; tch.acc -= steps*ROWH; tch.moved=true; } });
+const tchEnd = e=>{ if (e.pointerType==='mouse') return; if (tch && tch.moved) hover=null; tch=null; };
+cv.addEventListener('pointerup', tchEnd); cv.addEventListener('pointercancel', tchEnd);
+$('mset').onclick=()=>{ const h=document.querySelector('header'); h.classList.toggle('open'); $('mset').textContent = h.classList.contains('open') ? 'Ayarlar ▴' : 'Ayarlar ▾'; };
 cv.addEventListener('wheel', e=>{ e.preventDefault(); if (viewCenter!==null) viewCenter += Math.sign(e.deltaY)*Math.max(1,Math.round(5*8/ROWH)); }, {passive:false});
 cv.addEventListener('dblclick', ()=>{ viewCenter=null; });
 
