@@ -64,7 +64,7 @@
     details#more .pop{left:auto;right:0;max-width:calc(100vw - 20px)}
     main{flex-direction:column;flex:none}
     #wrap{flex:none;height:72svh}
-    #hm{touch-action:none}
+    #hm{touch-action:pan-y}
     aside{width:auto;border-left:0;border-top:1px solid var(--line);overflow:visible}
   }
 </style>
@@ -528,19 +528,13 @@ function draw(){
 
 cv.addEventListener('mousemove', e=>{ const r=cv.getBoundingClientRect(); hover={x:e.clientX-r.left,y:e.clientY-r.top}; });
 cv.addEventListener('mouseleave', ()=>hover=null);
-// dokunmatik: dokun = bilgi kutusu, dikey sürükle = fiyatta kaydır, çift dokun = ortala
-let tch=null, lastTap=0;
+// dokunmatik: dokun = bilgi kutusu, çift dokun = ortala. Sürükleme ölçeği KAYDIRMAZ (sayfa kayar), ölçek fiyatı takip eder
+let lastTap=0;
 cv.addEventListener('pointerdown', e=>{ if (e.pointerType==='mouse') return;
   const r=cv.getBoundingClientRect(); hover={x:e.clientX-r.left,y:e.clientY-r.top};
-  tch={y:e.clientY, acc:0, moved:false};
-  const now=Date.now(); if (now-lastTap<300){ viewCenter=null; } lastTap=now; });
-cv.addEventListener('pointermove', e=>{ if (e.pointerType==='mouse' || !tch) return;
-  const r=cv.getBoundingClientRect(); hover={x:e.clientX-r.left,y:e.clientY-r.top};
-  tch.acc += e.clientY - tch.y; tch.y = e.clientY;
-  const steps = Math.trunc(tch.acc/ROWH);
-  if (steps && viewCenter!==null){ viewCenter += steps; tch.acc -= steps*ROWH; tch.moved=true; } });
-const tchEnd = e=>{ if (e.pointerType==='mouse') return; if (tch && tch.moved) hover=null; tch=null; };
-cv.addEventListener('pointerup', tchEnd); cv.addEventListener('pointercancel', tchEnd);
+  const now=Date.now(); if (now-lastTap<300){ viewCenter=null; hover=null; } lastTap=now; });
+cv.addEventListener('pointercancel', e=>{ if (e.pointerType!=='mouse') hover=null; }); // sayfa kaydırılınca kutuyu kapat
+document.addEventListener('pointerdown', e=>{ if (e.pointerType!=='mouse' && e.target!==cv) hover=null; });
 $('mset').onclick=()=>{ const h=document.querySelector('header'); h.classList.toggle('open'); $('mset').textContent = h.classList.contains('open') ? 'Ayarlar ▴' : 'Ayarlar ▾'; };
 cv.addEventListener('wheel', e=>{ e.preventDefault(); if (viewCenter!==null) viewCenter += Math.sign(e.deltaY)*Math.max(1,Math.round(5*8/ROWH)); }, {passive:false});
 cv.addEventListener('dblclick', ()=>{ viewCenter=null; });
